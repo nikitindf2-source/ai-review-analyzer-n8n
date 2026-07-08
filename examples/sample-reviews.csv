@@ -1,0 +1,14 @@
+review_id,created_at,source,customer_name,rating,review_text,sentiment,topics,issue_type,severity,priority,summary,suggested_reply,action_needed,processed,processed_at,error
+RV-01,2026-07-01T09:10:00Z,Google Reviews,Anna,5,"Great service, fast delivery, and the product quality was excellent.",,,,,,,,,,,
+RV-02,2026-07-01T09:20:00Z,Google Reviews,Ben,4,"Everything was fine overall. The booking process was easy and clear.",,,,,,,,,,,
+RV-03,2026-07-01T09:30:00Z,Google Reviews,Carla,3,"Good product, but the delivery was later than expected and support answered slowly.",,,,,,,,,,,
+RV-04,2026-07-01T09:40:00Z,Google Reviews,David,1,"My order arrived two days late and nobody from support replied after three messages.",,,,,,,,,,,
+RV-05,2026-07-01T09:50:00Z,Google Reviews,Elena,2,"The item is broken and quality is poor. I want a replacement.",,,,,,,,,,,
+RV-06,2026-07-01T10:00:00Z,Google Reviews,Felix,1,"Please refund this immediately. I was charged twice and need help today.",,,,,,,,,,,
+RV-07,2026-07-01T10:10:00Z,Google Reviews,Gina,2,"Too expensive for what you get and the final price was not explained clearly.",,,,,,,,,,,
+RV-08,2026-07-01T10:20:00Z,Google Reviews,Hugo,1,"The staff was rude and the manager should look at this right away.",,,,,,,,,,,
+RV-09,2026-07-01T10:30:00Z,Google Reviews,Irina,1,"Urgent complaint: still waiting after the promised deadline and the issue is unresolved.",,,,,,,,,,,
+RV-10,2026-07-01T10:40:00Z,Google Reviews,Jack,5,"win free money visit my site now",,,,,,,,,,,
+RV-11,2026-07-01T10:50:00Z,Google Reviews,Keiko,2,"Not sure how to explain it, but something went wrong and I am unhappy.",,,,,,,,,,,
+RV-12,2026-07-01T11:00:00Z,Google Reviews,Liam,4,"Nice team and helpful support, though the response time could be a little faster.",,,,,,,,,,,
+

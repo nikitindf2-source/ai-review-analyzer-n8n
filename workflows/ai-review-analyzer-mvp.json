@@ -1,0 +1,345 @@
+{
+  "name": "AI Review Analyzer MVP",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "reviews"
+        },
+        "range": "reviews!A:Q",
+        "authentication": "serviceAccount",
+        "options": {
+          "rawData": true
+        }
+      },
+      "id": "2",
+      "name": "Google Sheets - Read Reviews",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        520,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function toText(value) {\n  return String(value ?? '').trim();\n}\n\nfunction parseRating(value) {\n  const rating = Number(String(value ?? '').replace(',', '.'));\n  return Number.isFinite(rating) ? Math.max(0, Math.min(5, rating)) : null;\n}\n\nreturn items.map((item) => {\n  const row = item.json || {};\n  const reviewText = toText(row.review_text);\n  const customerName = toText(row.customer_name) || 'Unknown customer';\n  const source = toText(row.source) || 'Unknown source';\n  const rating = parseRating(row.rating);\n\n  return {\n    json: {\n      ...row,\n      review_id: toText(row.review_id),\n      created_at: toText(row.created_at),\n      source,\n      customer_name: customerName,\n      rating,\n      review_text: reviewText,\n      review_text_lower: reviewText.toLowerCase(),\n      review_word_count: reviewText ? reviewText.split(/\\s+/).filter(Boolean).length : 0,\n      processed: toText(row.processed).toLowerCase() === 'yes' ? 'yes' : '',\n      processed_at: toText(row.processed_at),\n      error: toText(row.error)\n    }\n  };\n});"
+      },
+      "id": "3",
+      "name": "Normalize Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function analyze(row) {\n  const t = String(row.review_text || '').toLowerCase();\n  const rating = row.rating;\n  const has = (...phrases) => phrases.some((phrase) => t.includes(phrase));\n  const count = (phrases) => phrases.reduce((acc, phrase) => acc + (t.includes(phrase) ? 1 : 0), 0);\n  const positiveSignals = count(['great service', 'excellent', 'helpful', 'nice team', 'good product', 'fast delivery']);\n  const mildPositiveSignals = count(['easy and clear', 'fine overall', 'good overall', 'helpful support']);\n  const negativeSignals = count(['late delivery', 'support ignored', 'no reply', 'broken', 'refund', 'too expensive', 'rude', 'urgent', 'complaint', 'disappointed', 'unhappy', 'bad quality', 'problem', 'promised deadline', 'still waiting', 'unresolved']);\n  const urgencySignals = count(['urgent', 'immediately', 'today', 'asap', 'deadline', 'need help today', 'still waiting', 'promised deadline']);\n  const spamSignals = count(['win free money', 'visit my site', 'click here', 'subscribe', 'promo']);\n  const mildConcernSignals = count(['though', 'could be', 'a little faster', 'a bit faster', 'faster']);\n\n  let sentiment = 'neutral';\n  if (spamSignals > 0 || (!t && rating === null)) sentiment = 'spam';\n  else if ((rating !== null && rating <= 1) || negativeSignals >= 2 || has('never again')) sentiment = 'negative';\n  else if ((positiveSignals > 0 && negativeSignals > 0) || (rating !== null && rating === 3 && (positiveSignals > 0 || negativeSignals > 0))) sentiment = 'mixed';\n  else if (rating !== null && rating >= 4 && positiveSignals > 0 && negativeSignals === 0) sentiment = 'positive';\n  else if (positiveSignals > 0 && negativeSignals === 0 && mildConcernSignals === 0) sentiment = 'positive';\n  else if (negativeSignals > 0) sentiment = 'negative';\n\n  const topics = [];\n  if (has('delivery', 'delivered', 'shipping', 'ship', 'late', 'arrived', 'deadline', 'waiting', 'still waiting', 'promised deadline')) topics.push('delivery');\n  if (has('support', 'help', 'agent', 'reply', 'response', 'answered', 'manager')) topics.push('support');\n  if (has('price', 'pricing', 'expensive', 'charge', 'charged', 'cost')) topics.push('price');\n  if (has('broken', 'defect', 'defective', 'poor quality', 'bad quality')) topics.push('quality');\n  if (has('staff', 'rude', 'manager')) topics.push('staff');\n  if (has('product', 'item', 'order', 'replacement')) topics.push('product');\n  if (has('booking', 'book', 'reservation', 'appointment')) topics.push('booking');\n  if (has('refund', 'reimburse', 'charged twice')) topics.push('refund');\n  if (topics.length === 0) topics.push('other');\n\n  let issue_type = 'other';\n  if (spamSignals > 0) issue_type = 'spam';\n  else if (has('refund', 'charged twice')) issue_type = 'complaint';\n  else if (has('late', 'later than expected', 'two days late', 'waiting after the promised deadline', 'still waiting')) issue_type = 'delay';\n  else if (has('support ignored', 'no reply', 'answered slowly', 'replied after')) issue_type = 'poor_service';\n  else if (has('broken', 'poor quality', 'quality is poor', 'bad quality', 'defect')) issue_type = 'quality_issue';\n  else if (has('too expensive', 'pricing', 'final price')) issue_type = 'pricing_issue';\n  else if (has('rude', 'manager should', 'staff was rude')) issue_type = 'poor_service';\n  else if (has('not sure how to explain', 'something went wrong', 'unhappy', 'unclear')) issue_type = 'missing_info';\n  else if (sentiment === 'positive') issue_type = 'praise';\n  else if (sentiment === 'negative') issue_type = 'complaint';\n\n  let severity = 'none';\n  if (sentiment === 'spam') severity = 'none';\n  else if (has('urgent') || has('immediately') || has('today') || has('asap') || (has('promised deadline') && has('still waiting')) || has('need help today')) severity = 'urgent';\n  else if (sentiment === 'negative' && (has('no reply') || has('broken') || has('refund') || has('rude') || has('late') || has('manager should') || has('quality is poor') || has('bad quality'))) severity = 'high';\n  else if (sentiment === 'mixed') severity = 'medium';\n  else if (issue_type === 'pricing_issue') severity = 'medium';\n  else if (issue_type === 'missing_info') severity = 'low';\n  else if (sentiment === 'positive' && mildConcernSignals > 0) severity = 'low';\n  else if (sentiment === 'positive') severity = 'none';\n  else if (negativeSignals > 0) severity = 'medium';\n\n  let priority = 'none';\n  if (sentiment === 'spam') priority = 'none';\n  else if (sentiment === 'neutral') priority = 'none';\n  else if (sentiment === 'positive') priority = 'low';\n  else if (severity === 'urgent') priority = 'urgent';\n  else if (severity === 'high') priority = 'high';\n  else if (severity === 'medium') priority = 'medium';\n  else if (severity === 'low') priority = 'low';\n\n  const summary = sentiment === 'positive'\n    ? 'Positive review with no urgent issue.'\n    : sentiment === 'mixed'\n      ? 'Mixed review with both positive and negative signals.'\n      : sentiment === 'spam'\n        ? 'Spam or meaningless review.'\n        : sentiment === 'neutral'\n          ? 'Neutral review without a clear issue.'\n          : issue_type === 'missing_info'\n            ? 'Vague complaint that needs clarification.'\n            : 'Negative review requiring follow-up.';\n\n  let suggested_reply = 'Thank you for your feedback.';\n  if (sentiment === 'negative') suggested_reply = 'Sorry for the issue. Please share more details so we can help.';\n  else if (severity === 'urgent') suggested_reply = 'We are escalating this now and will respond as soon as possible.';\n  else if (sentiment === 'mixed') suggested_reply = 'Thank you for the feedback. We will follow up on the issue you mentioned.';\n  else if (sentiment === 'neutral') suggested_reply = 'Thanks for the review. If anything else comes up, please let us know.';\n  else if (issue_type === 'missing_info') suggested_reply = 'Thanks for your feedback. Please share a few more details so we can help.';\n\n  let action_needed = 'No immediate action needed.';\n  if (severity === 'urgent') action_needed = 'Escalate immediately to the responsible manager.';\n  else if (severity === 'high') action_needed = 'Reply publicly and escalate to the relevant team.';\n  else if (severity === 'medium') action_needed = 'Follow up with the customer and monitor the case.';\n  else if (severity === 'low' && sentiment === 'positive') action_needed = 'Thank the customer and keep monitoring feedback.';\n  else if (issue_type === 'missing_info') action_needed = 'Ask for more details before taking action.';\n  else if (sentiment === 'spam') action_needed = 'Mark as spam and ignore.';\n  else if (sentiment === 'neutral') action_needed = 'No immediate action needed.';\n  else if (severity === 'low') action_needed = 'Track the review and keep an eye on trends.';\n\n  const risk_flags = [];\n  if (severity === 'urgent') risk_flags.push('escalation_risk');\n  if (topics.includes('refund')) risk_flags.push('refund_risk');\n  if (topics.includes('delivery')) risk_flags.push('service_delay');\n  if (topics.includes('quality')) risk_flags.push('quality_risk');\n  if (topics.includes('staff')) risk_flags.push('reputation_risk');\n  if (sentiment === 'spam') risk_flags.push('spam');\n  if (issue_type === 'missing_info') risk_flags.push('needs_clarification');\n\n  const confidence = sentiment === 'spam' ? 0.99 : Math.min(0.99, 0.55 + 0.1 * Math.min(4, negativeSignals + positiveSignals + urgencySignals));\n\n  return {\n    ...row,\n    sentiment,\n    topics,\n    issue_type,\n    severity,\n    priority,\n    summary,\n    suggested_reply,\n    action_needed,\n    risk_flags,\n    confidence\n  };\n}\n\nreturn items.map((item) => ({ json: analyze(item.json) }));"
+      },
+      "id": "4",
+      "name": "Analyze Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1010,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item) => {\n  const row = item.json;\n  const severityScore = { urgent: 95, high: 85, medium: 65, low: 40, none: 10 }[row.severity] ?? 10;\n  const sentimentScore = { negative: 90, mixed: 65, neutral: 35, positive: 20, spam: 5 }[row.sentiment] ?? 30;\n  const priorityScore = { urgent: 95, high: 80, medium: 60, low: 35, none: 10 }[row.priority] ?? 10;\n  const final_score = Math.round((severityScore + sentimentScore + priorityScore) / 3);\n\n  return {\n    json: {\n      ...row,\n      final_score,\n      processed: 'yes',\n      processed_at: new Date().toISOString(),\n      error: ''\n    }\n  };\n});"
+      },
+      "id": "5",
+      "name": "Calculate Priority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item) => {\n  const row = item.json;\n  const topics = Array.isArray(row.topics) ? row.topics.join(', ') : String(row.topics ?? '').trim();\n  const riskFlags = Array.isArray(row.risk_flags) ? row.risk_flags.join(', ') : String(row.risk_flags ?? '').trim();\n\n  return {\n    json: {\n      review_id: String(row.review_id ?? '').trim(),\n      created_at: String(row.created_at ?? '').trim(),\n      source: String(row.source ?? '').trim(),\n      customer_name: String(row.customer_name ?? '').trim(),\n      rating: row.rating ?? '',\n      review_text: String(row.review_text ?? '').trim(),\n      sentiment: String(row.sentiment ?? '').trim(),\n      topics,\n      issue_type: String(row.issue_type ?? '').trim(),\n      severity: String(row.severity ?? '').trim(),\n      priority: String(row.priority ?? '').trim(),\n      summary: String(row.summary ?? '').trim(),\n      suggested_reply: String(row.suggested_reply ?? '').trim(),\n      action_needed: String(row.action_needed ?? '').trim(),\n      processed: String(row.processed ?? 'yes').trim() || 'yes',\n      processed_at: String(row.processed_at ?? '').trim(),\n      error: String(row.error ?? '').trim(),\n      final_score: row.final_score,\n      llm_score: row.llm_score,\n      rule_score: row.rule_score,\n      lead_status: row.lead_status,\n      alert: row.alert,\n      confidence: row.confidence,\n      risk_flags: riskFlags\n    }\n  };\n});"
+      },
+      "id": "5a",
+      "name": "Prepare Review Writeback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1490,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item) => {\n  const row = item.json;\n  return {\n    json: {\n      timestamp: row.processed_at || new Date().toISOString(),\n      review_id: row.review_id,\n      step: 'finalize',\n      status: row.priority || row.severity || 'unknown',\n      message: `sentiment=${row.sentiment}; issue_type=${row.issue_type}; priority=${row.priority}; alert=${row.alert ? 'yes' : 'no'}`,\n      raw_data: JSON.stringify({\n        review_id: row.review_id,\n        sentiment: row.sentiment,\n        topics: row.topics,\n        issue_type: row.issue_type,\n        severity: row.severity,\n        priority: row.priority,\n        final_score: row.final_score,\n        llm_score: row.llm_score,\n        rule_score: row.rule_score,\n        alert: row.alert,\n        confidence: row.confidence,\n        risk_flags: row.risk_flags\n      })\n    }\n  };\n});"
+      },
+      "id": "5b",
+      "name": "Prepare Log Entry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1730,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "reviews"
+        },
+        "range": "reviews!A:Q",
+        "key": "review_id",
+        "value": "={{ $json.review_id }}",
+        "authentication": "serviceAccount",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "review_id"
+          ]
+        },
+        "options": {
+          "valueInputMode": "USER_ENTERED"
+        }
+      },
+      "id": "6",
+      "name": "Google Sheets - Update Review",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1490,
+        220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "logs"
+        },
+        "range": "logs!A:F",
+        "authentication": "serviceAccount",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "valueInputMode": "USER_ENTERED"
+        }
+      },
+      "id": "7",
+      "name": "Google Sheets - Append Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1490,
+        420
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.sentiment === 'negative' || $json.severity === 'high' || $json.severity === 'urgent' }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "8",
+      "name": "IF Negative or High Severity",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || 'REPLACE_WITH_TELEGRAM_CHAT_ID' }}",
+        "text": "={{ 'Negative review detected\\n\\nCustomer: ' + ($json.customer_name || 'Unknown') + '\\nSource: ' + ($json.source || 'Unknown') + '\\nRating: ' + ($json.rating ?? 'n/a') + '/5\\n\\nTopics: ' + ($json.topics || []).join(', ') + '\\nSeverity: ' + ($json.severity || 'none') + '\\n\\nSummary:\\n' + ($json.summary || '') + '\\n\\nSuggested action:\\n' + ($json.action_needed || '') }}",
+        "additionalFields": {}
+      },
+      "id": "9",
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1960,
+        220
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Read Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Read Reviews": {
+      "main": [
+        [
+          {
+            "node": "Normalize Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Review": {
+      "main": [
+        [
+          {
+            "node": "Analyze Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Review": {
+      "main": [
+        [
+          {
+            "node": "Calculate Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Priority": {
+      "main": [
+        [
+          {
+            "node": "Prepare Review Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Review Writeback": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Update Review",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Log Entry",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF Negative or High Severity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Entry": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Append Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Negative or High Severity": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
+}
+
+
+

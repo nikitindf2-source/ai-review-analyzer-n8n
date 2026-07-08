@@ -1,0 +1,123 @@
+[
+  {
+    "review_id": "RV-01",
+    "sentiment": "positive",
+    "topics": ["delivery", "product"],
+    "issue_type": "praise",
+    "severity": "none",
+    "priority": "low",
+    "action_needed": false,
+    "telegram_alert_expected": false
+  },
+  {
+    "review_id": "RV-02",
+    "sentiment": "neutral",
+    "topics": ["booking"],
+    "issue_type": "other",
+    "severity": "none",
+    "priority": "none",
+    "action_needed": false,
+    "telegram_alert_expected": false
+  },
+  {
+    "review_id": "RV-03",
+    "sentiment": "mixed",
+    "topics": ["delivery", "support", "product"],
+    "issue_type": "delay",
+    "severity": "medium",
+    "priority": "medium",
+    "action_needed": true,
+    "telegram_alert_expected": false
+  },
+  {
+    "review_id": "RV-04",
+    "sentiment": "negative",
+    "topics": ["delivery", "support"],
+    "issue_type": "delay",
+    "severity": "high",
+    "priority": "high",
+    "action_needed": true,
+    "telegram_alert_expected": true
+  },
+  {
+    "review_id": "RV-05",
+    "sentiment": "negative",
+    "topics": ["quality", "product"],
+    "issue_type": "quality_issue",
+    "severity": "high",
+    "priority": "high",
+    "action_needed": true,
+    "telegram_alert_expected": true
+  },
+  {
+    "review_id": "RV-06",
+    "sentiment": "negative",
+    "topics": ["refund", "support"],
+    "issue_type": "complaint",
+    "severity": "urgent",
+    "priority": "urgent",
+    "action_needed": true,
+    "telegram_alert_expected": true
+  },
+  {
+    "review_id": "RV-07",
+    "sentiment": "negative",
+    "topics": ["price"],
+    "issue_type": "pricing_issue",
+    "severity": "medium",
+    "priority": "medium",
+    "action_needed": true,
+    "telegram_alert_expected": false
+  },
+  {
+    "review_id": "RV-08",
+    "sentiment": "negative",
+    "topics": ["staff", "support"],
+    "issue_type": "poor_service",
+    "severity": "high",
+    "priority": "high",
+    "action_needed": true,
+    "telegram_alert_expected": true
+  },
+  {
+    "review_id": "RV-09",
+    "sentiment": "negative",
+    "topics": ["delivery", "support"],
+    "issue_type": "delay",
+    "severity": "urgent",
+    "priority": "urgent",
+    "action_needed": true,
+    "telegram_alert_expected": true
+  },
+  {
+    "review_id": "RV-10",
+    "sentiment": "spam",
+    "topics": ["other"],
+    "issue_type": "spam",
+    "severity": "none",
+    "priority": "none",
+    "action_needed": false,
+    "telegram_alert_expected": false
+  },
+  {
+    "review_id": "RV-11",
+    "sentiment": "negative",
+    "topics": ["other"],
+    "issue_type": "missing_info",
+    "severity": "low",
+    "priority": "low",
+    "action_needed": true,
+    "telegram_alert_expected": false
+  },
+  {
+    "review_id": "RV-12",
+    "sentiment": "positive",
+    "topics": ["support"],
+    "issue_type": "praise",
+    "severity": "low",
+    "priority": "low",
+    "action_needed": false,
+    "telegram_alert_expected": false
+  }
+]
+
